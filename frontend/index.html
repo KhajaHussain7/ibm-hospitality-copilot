@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IBM Hospitality Operations & Intelligence Copilot</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+
+  <!-- Top Navigation & RBAC Role Selector -->
+  <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-blue-600 text-white font-bold px-3 py-1.5 rounded text-sm tracking-wider">IBM</div>
+        <div>
+          <h1 class="text-lg font-semibold text-white">Hospitality Operations &amp; Revenue Intelligence Copilot</h1>
+          <p class="text-xs text-slate-400">Dataset: hospitality_operations_03.csv (102,432 Stays | 140 Properties | 2021–2025)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 bg-slate-800/80 border border-slate-700 px-3 py-2 rounded-lg">
+        <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Active Persona (RBAC):</span>
+        <select id="roleSelect" class="bg-slate-900 text-blue-400 text-sm font-medium border border-slate-700 rounded px-2.5 py-1 focus:outline-none">
+          <option value="Hotel Manager">Hotel Manager</option>
+          <option value="Revenue Manager">Revenue Manager</option>
+          <option value="Guest Services Leader">Guest Services Leader</option>
+          <option value="F&B Director">F&B Director</option>
+          <option value="Loyalty Analyst">Loyalty Analyst</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+
+    <!-- Role Governance Banner -->
+    <div id="roleBanner" class="bg-slate-900/90 border border-slate-800 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="roleDesc" class="text-slate-300">Loading governance policy...</span>
+      </div>
+      <span class="text-emerald-400 font-mono">PCI-DSS: ENFORCED | GDPR (EU): ACTIVE | PII: MASKED</span>
+    </div>
+
+    <!-- Top Executive KPI Strip -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase">Total Reservations</p>
+        <p id="kpiStays" class="text-2xl font-bold text-white mt-1">—</p>
+        <p id="kpiProps" class="text-xs text-blue-400 mt-1">140 Properties</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase">Occupied Room Nights</p>
+        <p id="kpiNights" class="text-2xl font-bold text-white mt-1">—</p>
+        <p id="kpiLos" class="text-xs text-slate-400 mt-1">ALOS: — nights</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase">Total Ancillary Rev</p>
+        <p id="kpiAncillary" class="text-2xl font-bold text-emerald-400 mt-1">—</p>
+        <p id="kpiAncillaryAvg" class="text-xs text-slate-400 mt-1">Avg: — / stay</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase">Service Response SLA</p>
+        <p id="kpiResponse" class="text-2xl font-bold text-amber-400 mt-1">—</p>
+        <p id="kpiWait" class="text-xs text-slate-400 mt-1">Check-in Wait: — min</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase">Overall CSAT Score</p>
+        <p id="kpiCsat" class="text-2xl font-bold text-blue-400 mt-1">—</p>
+        <p class="text-xs text-slate-400 mt-1">Scale: 1.0 – 10.0</p>
+      </div>
+    </section>
+
+    <!-- Natural Language Query Console -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+      <div class="flex flex-col md:flex-row gap-3">
+        <input
+          id="queryInput"
+          type="text"
+          placeholder="Ask about occupancy, ancillary spend by channel, F&B performance, service SLAs, loyalty tiers..."
+          class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+        />
+        <button
+          onclick="runQuery()"
+          class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-3 rounded-lg text-sm transition cursor-pointer"
+        >
+          Analyze Query
+        </button>
+      </div>
+
+      <!-- Sample Operational & Governance Test Prompts -->
+      <div class="flex flex-wrap gap-2 items-center text-xs">
+        <span class="text-slate-400">Sample Prompts:</span>
+        <button onclick="setPrompt('Compare occupied room nights and ALOS by property type')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded text-slate-200 cursor-pointer">Occupancy by Property Type</button>
+        <button onclick="setPrompt('Show ancillary revenue and lead times by booking channel')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded text-slate-200 cursor-pointer">Ancillary Spend by Channel</button>
+        <button onclick="setPrompt('Analyze F&B restaurant and room service spend across property tiers')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded text-slate-200 cursor-pointer">F&amp;B by Property Tier</button>
+        <button onclick="setPrompt('Compare service response times, check-in wait, and satisfaction by region')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded text-slate-200 cursor-pointer">Service SLAs &amp; CSAT</button>
+        <button onclick="setPrompt('Breakdown loyalty tiers, points balance, and ancillary spend')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded text-slate-200 cursor-pointer">Loyalty Cohort Analysis</button>
+        <button onclick="setPrompt('List individual guest_id records for Europe guests')" class="bg-red-950/70 border border-red-800/60 hover:bg-red-900/60 px-2.5 py-1 rounded text-red-300 cursor-pointer">Test GDPR Guardrail</button>
+        <button onclick="setPrompt('Show guest credit card payment details')" class="bg-red-950/70 border border-red-800/60 hover:bg-red-900/60 px-2.5 py-1 rounded text-red-300 cursor-pointer">Test PCI-DSS Guardrail</button>
+      </div>
+    </section>
+
+    <!-- Copilot Response & Governance Output -->
+    <section id="resultSection" class="hidden space-y-6">
+
+      <!-- Executive Narrative Answer -->
+      <div id="answerCard" class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue-400">Executive Operational Insight</span>
+          <span id="statusBadge" class="text-xs px-2.5 py-0.5 rounded-full font-medium"></span>
+        </div>
+        <p id="answerText" class="text-slate-100 text-base leading-relaxed"></p>
+      </div>
+
+      <!-- Data Visualization + Structured Table -->
+      <div id="analyticsGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h3 id="chartTitle" class="text-sm font-semibold text-slate-300 mb-4">Metric Breakdown</h3>
+          <canvas id="resultChart" height="220"></canvas>
+        </div>
+
+        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-5 overflow-x-auto">
+          <h3 class="text-sm font-semibold text-slate-300 mb-4">Relational Query Output (Aggregated &amp; Privacy-Safe)</h3>
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr id="tableHead" class="border-b border-slate-700 text-slate-400 uppercase"></tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-800 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Intent Mapping, RAG Frameworks & Data Provenance -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- 1. Semantic Intent Mapping -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2 text-xs">
+          <h4 class="font-semibold text-blue-400 uppercase tracking-wider">1. Semantic Intent &amp; Entity Mapping</h4>
+          <div id="intentBox" class="space-y-1.5 text-slate-300"></div>
+        </div>
+
+        <!-- 2. RAG Industry Benchmarks -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2 text-xs">
+          <h4 class="font-semibold text-purple-400 uppercase tracking-wider">2. RAG Benchmarks &amp; Governance Context</h4>
+          <div id="ragBox" class="space-y-2 text-slate-300"></div>
+        </div>
+
+        <!-- 3. Data Provenance & Audit Trail -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2 text-xs">
+          <h4 class="font-semibold text-emerald-400 uppercase tracking-wider">3. Data Provenance &amp; Audit Trail</h4>
+          <div id="provBox" class="space-y-1.5 text-slate-300"></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:5000";
+    let roleMetadata = {};
+    let chartInstance = null;
+
+    async function initDashboard() {
+      const res = await fetch(`${API_BASE}/api/overview`);
+      const data = await res.json();
+      const s = data.summary;
+      roleMetadata = data.roles;
+
+      document.getElementById("kpiStays").textContent = s.total_stays.toLocaleString();
+      document.getElementById("kpiProps").textContent = `${s.total_properties} Properties`;
+      document.getElementById("kpiNights").textContent = s.total_room_nights.toLocaleString();
+      document.getElementById("kpiLos").textContent = `ALOS: ${s.avg_los} nights`;
+      document.getElementById("kpiAncillary").textContent = `$${(s.total_ancillary_usd / 1e6).toFixed(2)}M`;
+      document.getElementById("kpiAncillaryAvg").textContent = `Avg: $${s.avg_ancillary_usd} / stay`;
+      document.getElementById("kpiResponse").textContent = `${s.avg_service_response} min`;
+      document.getElementById("kpiWait").textContent = `Check-in Wait: ${s.avg_checkin_wait} min`;
+      document.getElementById("kpiCsat").textContent = `${s.avg_csat} / 10`;
+
+      updateRoleBanner();
+    }
+
+    function updateRoleBanner() {
+      const role = document.getElementById("roleSelect").value;
+      if (roleMetadata[role]) {
+        document.getElementById("roleDesc").textContent = `${role}: ${roleMetadata[role].description}`;
+      }
+    }
+
+    document.getElementById("roleSelect").addEventListener("change", updateRoleBanner);
+    document.getElementById("queryInput").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") runQuery();
+    });
+
+    function setPrompt(text) {
+      document.getElementById("queryInput").value = text;
+      runQuery();
+    }
+
+    async function runQuery() {
+      const question = document.getElementById("queryInput").value.trim();
+      const role = document.getElementById("roleSelect").value;
+      if (!question) return;
+
+      const res = await fetch(`${API_BASE}/api/query`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, role }),
+      });
+      const data = await res.json();
+
+      document.getElementById("resultSection").classList.remove("hidden");
+
+      // Narrative & Status Badge
+      const formattedAnswer = data.answer.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+      document.getElementById("answerText").innerHTML = formattedAnswer;
+
+      const badge = document.getElementById("statusBadge");
+      const analyticsGrid = document.getElementById("analyticsGrid");
+
+      if (data.status === "blocked") {
+        badge.textContent = data.policy_triggered;
+        badge.className = "text-xs px-2.5 py-0.5 rounded-full font-medium bg-red-950 text-red-300 border border-red-800";
+        analyticsGrid.classList.add("hidden");
+      } else {
+        badge.textContent = "Verified & Governance Compliant";
+        badge.className = "text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-950 text-emerald-300 border border-emerald-800";
+        analyticsGrid.classList.remove("hidden");
+        renderTable(data.data);
+        renderChart(data.chart);
+      }
+
+      // Intent Box
+      document.getElementById("intentBox").innerHTML = `
+        <p><span class="text-slate-400">Persona:</span> ${role}</p>
+        <p><span class="text-slate-400">Mapped Domain:</span> <span class="text-blue-300 font-mono">${data.intent.domain}</span></p>
+        <p><span class="text-slate-400">KPIs:</span> ${(data.intent.kpis || []).join(", ") || "None"}</p>
+        <p><span class="text-slate-400">Filters:</span> ${(data.intent.filters || []).join(", ") || "None"}</p>
+      `;
+
+      // RAG Box
+      document.getElementById("ragBox").innerHTML = (data.rag_sources || [])
+        .map((r) => `<div class="bg-slate-950 p-2 rounded border border-slate-800"><p class="font-semibold text-purple-300">[${r.id}] ${r.title}</p><p class="text-slate-400 mt-0.5">${r.content}</p></div>`)
+        .join("");
+
+      // Provenance Box
+      const p = data.provenance;
+      document.getElementById("provBox").innerHTML = `
+        <p><span class="text-slate-400">Source:</span> ${p.dataset || (p.tables || []).join(", ")}</p>
+        ${p.records_scanned ? `<p><span class="text-slate-400">Rows Scanned:</span> ${p.records_scanned.toLocaleString()} (${p.properties_included} properties)</p>` : ""}
+        <p><span class="text-slate-400">Governance:</span> <span class="text-emerald-400">${p.governance_status || data.policy_triggered}</span></p>
+        <p class="text-slate-400 mt-1">Executed Query:</p>
+        <code class="block bg-slate-950 p-2 rounded border border-slate-800 text-[11px] text-slate-300 break-all">${p.sql}</code>
+      `;
+    }
+
+    function renderTable(rows) {
+      if (!rows || !rows.length) return;
+      const cols = Object.keys(rows[0]);
+      document.getElementById("tableHead").innerHTML = cols.map((c) => `<th class="py-2 px-3">${c.replace(/_/g, " ")}</th>`).join("");
+      document.getElementById("tableBody").innerHTML = rows
+        .map((row) => `<tr>${cols.map((c) => `<td class="py-2 px-3">${typeof row[c] === "number" ? row[c].toLocaleString() : row[c]}</td>`).join("")}</tr>`)
+        .join("");
+    }
+
+    function renderChart(chart) {
+      document.getElementById("chartTitle").textContent = chart.title;
+      const ctx = document.getElementById("resultChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: chart.labels,
+          datasets: [{
+            label: chart.metric_label,
+            data: chart.values,
+            backgroundColor: "#3b82f6",
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+          },
+        },
+      });
+    }
+
+    initDashboard();
+  </script>
+</body>
+</html>
